@@ -1,0 +1,594 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Helpers & RBAC Primitives
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email == 'radena.digital@gmail.com';
+    }
+
+    function userDocExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        userDocExists(request.auth.uid) &&
+        userDoc(request.auth.uid).role == 'admin' &&
+        userDoc(request.auth.uid).active == true
+      );
+    }
+
+    function isActiveStaff() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        userDocExists(request.auth.uid) &&
+        userDoc(request.auth.uid).active == true &&
+        userDoc(request.auth.uid).role in ['admin', 'kasir']
+      );
+    }
+
+    function storeExistsAfter(storeId) {
+      return existsAfter(/databases/$(database)/documents/stores/$(storeId));
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints (called on BOTH create and update)
+    // Never reference resource/existing() or diff() here.
+    // ---------------------------------------------------------
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNumber(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'email',
+          'displayName',
+          'photoURL',
+          'role',
+          'active',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'email',
+          'displayName',
+          'photoURL',
+          'role',
+          'active',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isNonEmptyString(data.email, 3, 254) &&
+        isNonEmptyString(data.displayName, 1, 120) &&
+        isNonEmptyString(data.photoURL, 0, 500) &&
+        data.role in ['admin', 'kasir'] &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll([
+          'storeName',
+          'storeAddress',
+          'storePhone',
+          'receiptFooter',
+          'taxEnabledDefault',
+          'taxRate',
+          'receiptWidth',
+          'categories',
+          'seeded',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeName',
+          'storeAddress',
+          'storePhone',
+          'receiptFooter',
+          'taxEnabledDefault',
+          'taxRate',
+          'receiptWidth',
+          'categories',
+          'seeded',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        isNonEmptyString(data.storeName, 1, 120) &&
+        isNonEmptyString(data.storeAddress, 0, 300) &&
+        isNonEmptyString(data.storePhone, 0, 40) &&
+        isNonEmptyString(data.receiptFooter, 0, 300) &&
+        data.taxEnabledDefault is bool &&
+        isValidNumber(data.taxRate, 0, 100) &&
+        data.receiptWidth in ['58', '80'] &&
+        data.categories is list &&
+        data.categories.size() >= 1 &&
+        data.categories.size() <= 50 &&
+        isNonEmptyString(data.categories[0], 1, 80) &&
+        data.seeded is bool &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'sku',
+          'name',
+          'category',
+          'unit',
+          'costPrice',
+          'price',
+          'stock',
+          'minStock',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sku',
+          'name',
+          'category',
+          'unit',
+          'costPrice',
+          'price',
+          'stock',
+          'minStock',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isNonEmptyString(data.sku, 1, 64) &&
+        isNonEmptyString(data.name, 1, 160) &&
+        isNonEmptyString(data.category, 1, 80) &&
+        isNonEmptyString(data.unit, 1, 32) &&
+        isValidNumber(data.costPrice, 0, 1000000000) &&
+        isValidNumber(data.price, 0, 1000000000) &&
+        isValidNumber(data.stock, 0, 100000000) &&
+        isValidNumber(data.minStock, 0, 100000000) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransactionItem(item) {
+      return item is map &&
+        item.keys().hasAll([
+          'productId',
+          'sku',
+          'name',
+          'unit',
+          'costPrice',
+          'price',
+          'qty',
+          'discountAmount',
+          'lineTotal'
+        ]) &&
+        item.keys().hasOnly([
+          'productId',
+          'sku',
+          'name',
+          'unit',
+          'costPrice',
+          'price',
+          'qty',
+          'discountAmount',
+          'lineTotal'
+        ]) &&
+        isValidId(item.productId) &&
+        isNonEmptyString(item.sku, 1, 64) &&
+        isNonEmptyString(item.name, 1, 160) &&
+        isNonEmptyString(item.unit, 1, 32) &&
+        isValidNumber(item.costPrice, 0, 1000000000) &&
+        isValidNumber(item.price, 0, 1000000000) &&
+        isValidNumber(item.qty, 1, 1000000) &&
+        isValidNumber(item.discountAmount, 0, 1000000000) &&
+        isValidNumber(item.lineTotal, 0, 1000000000);
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'invoiceNo',
+          'occurredAt',
+          'createdAt',
+          'updatedAt',
+          'cashierId',
+          'cashierName',
+          'customerName',
+          'note',
+          'items',
+          'subtotal',
+          'itemDiscountTotal',
+          'cartDiscountMode',
+          'cartDiscountValue',
+          'cartDiscountAmount',
+          'taxRate',
+          'taxAmount',
+          'total',
+          'totalCost',
+          'profit',
+          'paymentMethod',
+          'amountPaid',
+          'change',
+          'status'
+        ]) &&
+        data.keys().hasOnly([
+          'invoiceNo',
+          'occurredAt',
+          'createdAt',
+          'updatedAt',
+          'cashierId',
+          'cashierName',
+          'customerName',
+          'note',
+          'items',
+          'subtotal',
+          'itemDiscountTotal',
+          'cartDiscountMode',
+          'cartDiscountValue',
+          'cartDiscountAmount',
+          'taxRate',
+          'taxAmount',
+          'total',
+          'totalCost',
+          'profit',
+          'paymentMethod',
+          'amountPaid',
+          'change',
+          'status',
+          'voidReason',
+          'voidedAt',
+          'voidedBy'
+        ]) &&
+        isNonEmptyString(data.invoiceNo, 1, 64) &&
+        isNonEmptyString(data.occurredAt, 10, 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isValidId(data.cashierId) &&
+        isNonEmptyString(data.cashierName, 1, 120) &&
+        isNonEmptyString(data.customerName, 0, 120) &&
+        isNonEmptyString(data.note, 0, 300) &&
+        data.items is list &&
+        data.items.size() >= 1 &&
+        data.items.size() <= 100 &&
+        isValidTransactionItem(data.items[0]) &&
+        isValidNumber(data.subtotal, 0, 10000000000) &&
+        isValidNumber(data.itemDiscountTotal, 0, 10000000000) &&
+        data.cartDiscountMode in ['percent', 'nominal'] &&
+        isValidNumber(data.cartDiscountValue, 0, 10000000000) &&
+        isValidNumber(data.cartDiscountAmount, 0, 10000000000) &&
+        isValidNumber(data.taxRate, 0, 100) &&
+        isValidNumber(data.taxAmount, 0, 10000000000) &&
+        isValidNumber(data.total, 0, 10000000000) &&
+        isValidNumber(data.totalCost, 0, 10000000000) &&
+        isValidNumber(data.profit, -10000000000, 10000000000) &&
+        data.paymentMethod in ['tunai', 'qris', 'transfer', 'kartu'] &&
+        isValidNumber(data.amountPaid, 0, 10000000000) &&
+        isValidNumber(data.change, 0, 10000000000) &&
+        data.status in ['completed', 'voided'] &&
+        (
+          (
+            data.status == 'completed' &&
+            !('voidReason' in data) &&
+            !('voidedAt' in data) &&
+            !('voidedBy' in data)
+          ) ||
+          (
+            data.status == 'voided' &&
+            ('voidReason' in data) &&
+            ('voidedAt' in data) &&
+            ('voidedBy' in data) &&
+            isNonEmptyString(data.voidReason, 1, 300) &&
+            data.voidedAt is timestamp &&
+            isNonEmptyString(data.voidedBy, 1, 120)
+          )
+        );
+    }
+
+    function isValidStockMovement(data) {
+      return data.keys().hasAll([
+          'productId',
+          'productName',
+          'sku',
+          'type',
+          'qtyDelta',
+          'beforeStock',
+          'afterStock',
+          'note',
+          'actorId',
+          'actorName',
+          'occurredAt',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'productId',
+          'productName',
+          'sku',
+          'type',
+          'qtyDelta',
+          'beforeStock',
+          'afterStock',
+          'note',
+          'actorId',
+          'actorName',
+          'occurredAt',
+          'createdAt'
+        ]) &&
+        isValidId(data.productId) &&
+        isNonEmptyString(data.productName, 1, 160) &&
+        isNonEmptyString(data.sku, 1, 64) &&
+        data.type in ['sale', 'refund', 'restock', 'adjustment', 'initial'] &&
+        isValidNumber(data.qtyDelta, -100000000, 100000000) &&
+        isValidNumber(data.beforeStock, 0, 100000000) &&
+        isValidNumber(data.afterStock, 0, 100000000) &&
+        isNonEmptyString(data.note, 0, 300) &&
+        isValidId(data.actorId) &&
+        isNonEmptyString(data.actorName, 1, 120) &&
+        isNonEmptyString(data.occurredAt, 10, 40) &&
+        data.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // 2. Connection Probe (read-only startup check)
+    // ---------------------------------------------------------
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // 3. Staff User Profiles (PII isolated)
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        isOwner(userId) &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().active == true &&
+        (incoming().role == 'kasir' || isBootstrappedAdmin());
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'role',
+              'active',
+              'displayName',
+              'photoURL',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            isOwner(userId) &&
+            incoming().email == existing().email &&
+            incoming().role == existing().role &&
+            incoming().active == existing().active &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'photoURL',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------
+    // 4. Store Document & Subcollections
+    // ---------------------------------------------------------
+    match /stores/{storeId} {
+      allow get: if isValidId(storeId) && isActiveStaff();
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(storeId) &&
+        isValidStoreSettings(incoming()) &&
+        isAdmin() &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(storeId) &&
+        isValidStoreSettings(incoming()) &&
+        isAdmin() &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'storeName',
+          'storeAddress',
+          'storePhone',
+          'receiptFooter',
+          'taxEnabledDefault',
+          'taxRate',
+          'receiptWidth',
+          'categories',
+          'seeded',
+          'updatedBy',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      // 4a. Product Catalog
+      match /products/{productId} {
+        allow get: if isValidId(storeId) && isValidId(productId) && isActiveStaff();
+        allow list: if isActiveStaff();
+
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(productId) &&
+          isValidProduct(incoming()) &&
+          isAdmin() &&
+          storeExistsAfter(storeId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(productId) &&
+          isValidProduct(incoming()) &&
+          storeExistsAfter(storeId) &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              isAdmin() &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'sku',
+                'name',
+                'category',
+                'unit',
+                'costPrice',
+                'price',
+                'stock',
+                'minStock',
+                'updatedAt'
+              ])
+            ) ||
+            (
+              isActiveStaff() &&
+              incoming().stock <= existing().stock &&
+              incoming().stock >= 0 &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'stock',
+                'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(storeId) &&
+          isValidId(productId) &&
+          isAdmin();
+      }
+
+      // 4b. Sales Transactions (Terminal lock on 'voided')
+      match /transactions/{transactionId} {
+        allow get: if isValidId(storeId) &&
+          isValidId(transactionId) &&
+          isActiveStaff() &&
+          (isAdmin() || existing().cashierId == request.auth.uid);
+
+        allow list: if isActiveStaff() &&
+          (isAdmin() || resource.data.cashierId == request.auth.uid);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(transactionId) &&
+          isValidTransaction(incoming()) &&
+          isActiveStaff() &&
+          storeExistsAfter(storeId) &&
+          incoming().cashierId == request.auth.uid &&
+          incoming().status == 'completed' &&
+          incoming().amountPaid >= incoming().total &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(transactionId) &&
+          isValidTransaction(incoming()) &&
+          isAdmin() &&
+          storeExistsAfter(storeId) &&
+          existing().status == 'completed' &&
+          incoming().status == 'voided' &&
+          incoming().cashierId == existing().cashierId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().voidedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'voidReason',
+            'voidedAt',
+            'voidedBy',
+            'updatedAt'
+          ]);
+
+        allow delete: if isValidId(storeId) &&
+          isValidId(transactionId) &&
+          isAdmin();
+      }
+
+      // 4c. Stock Movements (Immutable Audit Log)
+      match /stockMovements/{movementId} {
+        allow get: if isValidId(storeId) &&
+          isValidId(movementId) &&
+          isActiveStaff() &&
+          (isAdmin() || existing().actorId == request.auth.uid);
+
+        allow list: if isActiveStaff() &&
+          (isAdmin() || resource.data.actorId == request.auth.uid);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(storeId) &&
+          isValidId(movementId) &&
+          isValidStockMovement(incoming()) &&
+          isActiveStaff() &&
+          storeExistsAfter(storeId) &&
+          incoming().actorId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          (isAdmin() || incoming().type == 'sale');
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

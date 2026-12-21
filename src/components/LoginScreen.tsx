@@ -1,65 +1,59 @@
 import { useState } from 'react';
-import { Eye, EyeOff, Moon, Store, Sun } from 'lucide-react';
-import type { ChromeTheme, SessionUser, StoreSettings, ThemeMode, UserAccount } from '../types/pos';
-import { hashPassword } from '../utils/format';
+import { signInWithPopup } from 'firebase/auth';
+import { Cloud, Loader2, Moon, ShieldCheck, Store, Sun } from 'lucide-react';
+import type { ChromeTheme, StoreSettings, ThemeMode } from '../types/pos';
+import { auth, googleProvider } from '../firebase';
 
 interface LoginScreenProps {
   settings: StoreSettings;
-  users: UserAccount[];
   theme: ThemeMode;
   chromeTheme: ChromeTheme;
   onToggleTheme: () => void;
-  onLogin: (user: SessionUser) => void;
+  authError?: string;
+}
+
+function getFriendlyAuthError(err: unknown): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err ? String((err as { code: string }).code) : '';
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Login Google dibatalkan. Silakan coba kembali.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Popup login diblokir oleh browser. Izinkan popup untuk situs ini lalu coba lagi.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Domain ini belum terdaftar di Firebase Console → Authentication → Settings → Authorized domains.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Koneksi internet bermasalah. Periksa jaringan Anda lalu coba lagi.';
+  }
+  return 'Gagal masuk dengan Google. Pastikan koneksi stabil dan coba beberapa saat lagi.';
 }
 
 export function LoginScreen({
   settings,
-  users,
   theme,
   chromeTheme,
   onToggleTheme,
-  onLogin,
+  authError,
 }: LoginScreenProps) {
   const isMaroon = chromeTheme === 'maroon-gold';
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleGoogleSignIn = async () => {
     setError('');
-    const trimmed = username.trim().toLowerCase();
-    if (!trimmed || !password) {
-      setError('Masukkan username dan password.');
-      return;
-    }
-
     setSubmitting(true);
     try {
-      const target = users.find((u) => u.username.toLowerCase() === trimmed);
-      const hashed = await hashPassword(password);
-      if (!target || target.passwordHash !== hashed) {
-        setError('Username atau password tidak sesuai.');
-        return;
-      }
-      onLogin({
-        id: target.id,
-        username: target.username,
-        name: target.name,
-        role: target.role,
-      });
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      setError(getFriendlyAuthError(err));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const quickFill = (u: string, p: string) => {
-    setUsername(u);
-    setPassword(p);
-    setError('');
-  };
+  const displayError = error || authError || '';
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col lg:flex-row">
@@ -90,14 +84,14 @@ export function LoginScreen({
 
         <div className="max-w-md space-y-6">
           <h1 className="text-4xl font-bold tracking-tight leading-[1.15] [text-wrap:balance]">
-            Kasir cepat, stok terkendali, laporan langsung terbaca.
+            Kasir cepat, stok terkendali, tersinkronisasi cloud.
           </h1>
           <p
             className={`text-base leading-relaxed ${
               isMaroon ? 'text-rose-100/80' : 'text-slate-400'
             }`}
           >
-            Kelola transaksi harian, dukungan barcode/SKU, multi-pembayaran, cetak struk thermal 58mm/80mm, serta pantau laba kotor secara real-time di perangkat Anda.
+            Kelola transaksi harian, barcode/SKU, multi-pembayaran, cetak struk thermal 58mm/80mm, serta pantau stok dan laba kotor secara real-time dari laptop maupun HP.
           </p>
 
           <div
@@ -111,14 +105,14 @@ export function LoginScreen({
                   isMaroon ? 'text-gold-400' : 'text-white'
                 }`}
               >
-                4 Metode
+                Cloud Sync
               </p>
               <p
                 className={`text-xs mt-1 ${
                   isMaroon ? 'text-rose-100/70' : 'text-slate-400'
                 }`}
               >
-                Tunai, QRIS, Transfer & Kartu
+                Multi-perangkat & real-time
               </p>
             </div>
             <div>
@@ -201,101 +195,64 @@ export function LoginScreen({
                 Masuk ke Kasir
               </h2>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5">
-                Gunakan akun Admin atau Kasir untuk memulai shift.
+                Gunakan akun Google Anda untuk mengakses data toko secara real-time di semua perangkat.
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="login-username"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
-                >
-                  Username
-                </label>
-                <input
-                  id="login-username"
-                  type="text"
-                  autoComplete="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Contoh: admin atau kasir"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-colors"
-                />
+            {displayError && (
+              <div className="text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 rounded-xl px-3.5 py-2.5 leading-relaxed">
+                {displayError}
               </div>
+            )}
 
-              <div>
-                <label
-                  htmlFor="login-password"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
-                >
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    id="login-password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Masukkan password"
-                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-colors"
+            <button
+              type="button"
+              onClick={() => void handleGoogleSignIn()}
+              disabled={submitting}
+              className={`w-full py-3 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-3 border transition-colors disabled:opacity-60 ${
+                isMaroon
+                  ? 'bg-maroon-800 hover:bg-maroon-700 text-gold-200 border-gold-500/40'
+                  : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-900 dark:text-slate-100 border-slate-300 dark:border-slate-700'
+              }`}
+            >
+              {submitting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#EA4335"
+                    d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3.3 14.7 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12s4.3 9.6 9.6 9.6c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6H12z"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                    aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              {error && (
-                <div className="text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 rounded-xl px-3.5 py-2.5">
-                  {error}
-                </div>
+                  <path
+                    fill="#34A853"
+                    d="M3.5 7.3l3.2 2.4C7.6 7.5 9.6 6 12 6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3.3 14.7 2.4 12 2.4 8.3 2.4 5.1 4.4 3.5 7.3z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M12 21.6c2.6 0 4.8-.9 6.4-2.4l-3-2.5c-.8.6-1.9 1-3.4 1-2.6 0-4.8-1.7-5.6-4.1l-3.3 2.5C4.7 19.3 8.1 21.6 12 21.6z"
+                  />
+                  <path
+                    fill="#4285F4"
+                    d="M21.2 12.2c0-.6-.1-1.1-.2-1.6H12v3.9h5.5c-.3 1.2-1 2.2-2.1 2.9l3 2.5c1.8-1.6 2.8-4.1 2.8-7.7z"
+                  />
+                </svg>
               )}
+              {submitting ? 'Menghubungkan ke Google...' : 'Masuk dengan Google'}
+            </button>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold transition-colors"
-              >
-                {submitting ? 'Memeriksa...' : 'Masuk'}
-              </button>
-            </form>
-
-            <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Isi cepat akun bawaan:
-              </p>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => quickFill('admin', 'admin123')}
-                  className="px-3 py-2.5 rounded-xl text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500 transition-colors"
-                >
-                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">Admin</div>
-                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-                    admin / admin123
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => quickFill('kasir', 'kasir123')}
-                  className="px-3 py-2.5 rounded-xl text-left bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-500 transition-colors"
-                >
-                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">Kasir</div>
-                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-                    kasir / kasir123
-                  </div>
-                </button>
+            <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-3 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex items-start gap-2.5">
+                <Cloud className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+                <p>
+                  Produk, stok, transaksi, dan pengaturan toko tersimpan aman di database cloud dan tersinkronisasi otomatis antar perangkat.
+                </p>
               </div>
-              <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                Data tersimpan lokal di browser ini. Anda dapat mengubah password di menu Pengaturan.
-              </p>
+              <div className="flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                <p>
+                  Staf baru yang pertama kali masuk akan otomatis terdaftar sebagai <strong className="text-slate-700 dark:text-slate-200">Kasir</strong>. Admin dapat mengatur peran atau menonaktifkan akses di menu Pengaturan.
+                </p>
+              </div>
             </div>
           </div>
         </div>

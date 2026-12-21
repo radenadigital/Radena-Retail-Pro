@@ -23,11 +23,24 @@ export interface UserAccount {
   createdAt: string;
 }
 
+export interface UserProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  role: UserRole;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SessionUser {
   id: string;
   username: string;
   name: string;
   role: UserRole;
+  email?: string;
+  photoURL?: string;
 }
 
 export interface Product {
@@ -40,6 +53,7 @@ export interface Product {
   price: number;     // Harga Jual
   stock: number;
   minStock: number;
+  createdBy?: string;
   updatedAt: string;
 }
 
@@ -118,6 +132,7 @@ export interface StockMovement {
   beforeStock: number;
   afterStock: number;
   note: string;
+  actorId?: string;
   actorName: string;
   createdAt: string;
 }
@@ -151,7 +166,7 @@ export interface BackupPayload {
   products: Product[];
   transactions: Transaction[];
   stockMovements: StockMovement[];
-  users: UserAccount[];
+  users?: UserAccount[];
 }
 
 export interface ToastMessage {

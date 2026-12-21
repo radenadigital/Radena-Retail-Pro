@@ -1,0 +1,489 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil staf toko yang login menggunakan Google Authentication beserta hak akses (role).",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Alamat email Google terverifikasi.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nama tampilan staf.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "URL foto profil Google (opsional).",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "description": "Peran akses pengguna dalam aplikasi POS.",
+          "enum": ["admin", "kasir"]
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Status keaktifan akun staf."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server pembuatan profil (Firestore serverTimestamp)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server pembaruan terakhir (Firestore serverTimestamp)."
+        }
+      },
+      "required": ["email", "displayName", "photoURL", "role", "active", "createdAt", "updatedAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Pengaturan profil toko, struk thermal, pajak, kategori produk, dan penanda inisialisasi data.",
+      "type": "object",
+      "properties": {
+        "storeName": {
+          "type": "string",
+          "description": "Nama toko yang tampil di header dan struk.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "storeAddress": {
+          "type": "string",
+          "description": "Alamat lengkap toko.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "storePhone": {
+          "type": "string",
+          "description": "Nomor telepon atau WhatsApp toko.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "receiptFooter": {
+          "type": "string",
+          "description": "Pesan penutup di bagian bawah struk.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "taxEnabledDefault": {
+          "type": "boolean",
+          "description": "Mengaktifkan PPN otomatis pada keranjang baru."
+        },
+        "taxRate": {
+          "type": "number",
+          "description": "Tarif PPN dalam persen (0 sampai 100)."
+        },
+        "receiptWidth": {
+          "type": "string",
+          "description": "Lebar kertas printer thermal.",
+          "enum": ["58", "80"]
+        },
+        "categories": {
+          "type": "array",
+          "description": "Daftar kategori produk (1 hingga 50 item)."
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Penanda bahwa toko sudah pernah diinisialisasi atau dimigrasi."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID admin terakhir yang mengubah pengaturan.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server pembaruan terakhir."
+        }
+      },
+      "required": [
+        "storeName",
+        "storeAddress",
+        "storePhone",
+        "receiptFooter",
+        "taxEnabledDefault",
+        "taxRate",
+        "receiptWidth",
+        "categories",
+        "seeded",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Master katalog produk beserta harga modal (HPP), harga jual, dan jumlah stok.",
+      "type": "object",
+      "properties": {
+        "sku": {
+          "type": "string",
+          "description": "Kode SKU atau barcode produk.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "description": "Nama produk.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "description": "Kategori produk.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "unit": {
+          "type": "string",
+          "description": "Satuan produk (pcs, box, cup, dll).",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "costPrice": {
+          "type": "number",
+          "description": "Harga pokok penjualan / modal (0 sampai 1.000.000.000)."
+        },
+        "price": {
+          "type": "number",
+          "description": "Harga jual satuan (0 sampai 1.000.000.000)."
+        },
+        "stock": {
+          "type": "number",
+          "description": "Jumlah stok tersedia saat ini."
+        },
+        "minStock": {
+          "type": "number",
+          "description": "Batas peringatan stok menipis."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID admin pembuat produk.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server pembuatan dokumen produk."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server pembaruan terakhir."
+        }
+      },
+      "required": [
+        "sku",
+        "name",
+        "category",
+        "unit",
+        "costPrice",
+        "price",
+        "stock",
+        "minStock",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Catatan transaksi penjualan kasir beserta detail item terbatas (1..100), pajak, diskon, dan status void.",
+      "type": "object",
+      "properties": {
+        "invoiceNo": {
+          "type": "string",
+          "description": "Nomor nota transaksi.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu transaksi dalam ISO string (mempertahankan tanggal asli saat migrasi).",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server pencatatan transaksi."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server pembaruan terakhir."
+        },
+        "cashierId": {
+          "type": "string",
+          "description": "UID kasir pembuat transaksi.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cashierName": {
+          "type": "string",
+          "description": "Nama kasir saat transaksi.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Nama pelanggan (opsional).",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "note": {
+          "type": "string",
+          "description": "Catatan transaksi (opsional).",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "items": {
+          "type": "array",
+          "description": "Daftar item belanja (1 sampai 100 item)."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Subtotal sebelum diskon keranjang dan pajak."
+        },
+        "itemDiscountTotal": {
+          "type": "number",
+          "description": "Total diskon per item."
+        },
+        "cartDiscountMode": {
+          "type": "string",
+          "description": "Mode diskon keranjang.",
+          "enum": ["percent", "nominal"]
+        },
+        "cartDiscountValue": {
+          "type": "number",
+          "description": "Nilai input diskon keranjang."
+        },
+        "cartDiscountAmount": {
+          "type": "number",
+          "description": "Nominal diskon keranjang dalam rupiah."
+        },
+        "taxRate": {
+          "type": "number",
+          "description": "Persentase PPN yang diterapkan."
+        },
+        "taxAmount": {
+          "type": "number",
+          "description": "Nominal PPN dalam rupiah."
+        },
+        "total": {
+          "type": "number",
+          "description": "Total tagihan akhir."
+        },
+        "totalCost": {
+          "type": "number",
+          "description": "Total modal (HPP)."
+        },
+        "profit": {
+          "type": "number",
+          "description": "Estimasi laba kotor."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "Metode pembayaran.",
+          "enum": ["tunai", "qris", "transfer", "kartu"]
+        },
+        "amountPaid": {
+          "type": "number",
+          "description": "Nominal pembayaran yang diterima."
+        },
+        "change": {
+          "type": "number",
+          "description": "Nominal kembalian."
+        },
+        "status": {
+          "type": "string",
+          "description": "Status transaksi (voided bersifat final/terkunci).",
+          "enum": ["completed", "voided"]
+        },
+        "voidReason": {
+          "type": "string",
+          "description": "Alasan pembatalan (hanya ada saat status voided).",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "voidedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server pembatalan transaksi."
+        },
+        "voidedBy": {
+          "type": "string",
+          "description": "Nama admin yang membatalkan transaksi.",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "invoiceNo",
+        "occurredAt",
+        "createdAt",
+        "updatedAt",
+        "cashierId",
+        "cashierName",
+        "customerName",
+        "note",
+        "items",
+        "subtotal",
+        "itemDiscountTotal",
+        "cartDiscountMode",
+        "cartDiscountValue",
+        "cartDiscountAmount",
+        "taxRate",
+        "taxAmount",
+        "total",
+        "totalCost",
+        "profit",
+        "paymentMethod",
+        "amountPaid",
+        "change",
+        "status"
+      ]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Log audit pergerakan stok yang bersifat immutable (hanya tambah).",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "description": "ID produk terkait.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "description": "Nama produk saat pergerakan terjadi.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "sku": {
+          "type": "string",
+          "description": "SKU produk.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "description": "Jenis mutasi stok.",
+          "enum": ["sale", "refund", "restock", "adjustment", "initial"]
+        },
+        "qtyDelta": {
+          "type": "number",
+          "description": "Selisih perubahan stok (positif/negatif)."
+        },
+        "beforeStock": {
+          "type": "number",
+          "description": "Stok sebelum perubahan."
+        },
+        "afterStock": {
+          "type": "number",
+          "description": "Stok setelah perubahan."
+        },
+        "note": {
+          "type": "string",
+          "description": "Catatan mutasi stok.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "actorId": {
+          "type": "string",
+          "description": "UID staf yang melakukan perubahan stok.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "description": "Nama staf yang melakukan perubahan stok.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu kejadian dalam ISO string.",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu server pencatatan log."
+        }
+      },
+      "required": [
+        "productId",
+        "productName",
+        "sku",
+        "type",
+        "qtyDelta",
+        "beforeStock",
+        "afterStock",
+        "note",
+        "actorId",
+        "actorName",
+        "occurredAt",
+        "createdAt"
+      ]
+    },
+    "ConnectionProbe": {
+      "title": "ConnectionProbe",
+      "description": "Dokumen uji koneksi read-only saat startup aplikasi.",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Status dokumen probe."
+        }
+      }
+    }
+  },
+  "firestore": {
+    "/test/connection": {
+      "schema": { "$ref": "#/entities/ConnectionProbe" },
+      "description": "Dokumen probe koneksi read-only untuk testConnection() saat startup."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna Google Auth dan kontrol peran (admin/kasir) serta status aktif."
+    },
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Dokumen utama pengaturan toko (stores/main)."
+    },
+    "/stores/{storeId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Katalog produk toko dengan stok dan harga."
+    },
+    "/stores/{storeId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Transaksi penjualan kasir dan riwayat pembatalan (void)."
+    },
+    "/stores/{storeId}/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Log audit mutasi stok yang tidak dapat diubah atau dihapus."
+    }
+  }
+}

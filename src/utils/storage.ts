@@ -23,6 +23,7 @@ export const STORAGE_KEYS = {
   HELD_ORDERS: 'radena_pos_v2_held_orders',
   THEME: 'radena_pos_v2_theme',
   CHROME_THEME: 'radena_pos_v2_chrome_theme',
+  RECEIPT_WIDTH_OVERRIDE: 'radena_pos_v2_receipt_width',
   // Legacy v1 keys from the original HTML prototype
   LEGACY_PRODUCTS: 'radena_pos_products_v1',
   LEGACY_HISTORY: 'radena_pos_history_v1',
