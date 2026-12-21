@@ -1,0 +1,6 @@
+{
+  "name": "Radena Retail Pro",
+  "description": "Aplikasi kasir dan manajemen toko retail modern dengan dukungan barcode/SKU, multi-pembayaran, manajemen stok, riwayat struk, dan laporan laba rugi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
