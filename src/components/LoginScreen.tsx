@@ -1,6 +1,25 @@
 import { useState } from 'react';
-import { signInWithPopup } from 'firebase/auth';
-import { Cloud, Loader2, Moon, ShieldCheck, Store, Sun } from 'lucide-react';
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  updateProfile,
+} from 'firebase/auth';
+import {
+  Cloud,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  Moon,
+  ShieldCheck,
+  Store,
+  Sun,
+  User,
+} from 'lucide-react';
 import type { ChromeTheme, StoreSettings, ThemeMode } from '../types/pos';
 import { auth, googleProvider } from '../firebase';
 
@@ -24,10 +43,32 @@ function getFriendlyAuthError(err: unknown): string {
   if (code === 'auth/unauthorized-domain') {
     return 'Domain ini belum terdaftar di Firebase Console → Authentication → Settings → Authorized domains.';
   }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Metode login Email/Password belum diaktifkan. Aktifkan di Firebase Console → Authentication → Sign-in method → Email/Password.';
+  }
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/user-not-found' ||
+    code === 'auth/wrong-password'
+  ) {
+    return 'Email atau password tidak sesuai. Periksa kembali lalu coba lagi.';
+  }
+  if (code === 'auth/invalid-email') {
+    return 'Format email tidak valid. Gunakan alamat email terdaftar (contoh: kasir@toko.com).';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'Email tersebut sudah terdaftar. Silakan pilih tab Masuk atau gunakan fitur Lupa password.';
+  }
+  if (code === 'auth/weak-password') {
+    return 'Password terlalu lemah. Gunakan minimal 6 karakter.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Terlalu banyak percobaan login. Tunggu beberapa saat lalu coba kembali.';
+  }
   if (code === 'auth/network-request-failed') {
     return 'Koneksi internet bermasalah. Periksa jaringan Anda lalu coba lagi.';
   }
-  return 'Gagal masuk dengan Google. Pastikan koneksi stabil dan coba beberapa saat lagi.';
+  return 'Gagal masuk. Pastikan koneksi stabil dan data sudah benar.';
 }
 
 export function LoginScreen({
@@ -38,18 +79,95 @@ export function LoginScreen({
   authError,
 }: LoginScreenProps) {
   const isMaroon = chromeTheme === 'maroon-gold';
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [displayName, setDisplayName] = useState('');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
+
+  const busy = submitting || googleSubmitting;
+
+  const handleEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setInfo('');
+
+    const trimmedEmail = identifier.trim().toLowerCase();
+    if (!trimmedEmail || !password) {
+      setError('Masukkan username/email dan password.');
+      return;
+    }
+    if (!trimmedEmail.includes('@')) {
+      setError(
+        'Masukkan alamat email lengkap yang terdaftar (contoh: kasir@toko.com), atau gunakan tombol Masuk dengan Google.'
+      );
+      return;
+    }
+    if (mode === 'register') {
+      if (!displayName.trim()) {
+        setError('Masukkan nama lengkap Anda.');
+        return;
+      }
+      if (password.length < 6) {
+        setError('Password minimal 6 karakter.');
+        return;
+      }
+    }
+
+    setSubmitting(true);
+    try {
+      if (mode === 'login') {
+        await signInWithEmailAndPassword(auth, trimmedEmail, password);
+      } else {
+        const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
+        await updateProfile(cred.user, {
+          displayName: displayName.trim().slice(0, 120),
+        });
+        await sendEmailVerification(cred.user);
+        setInfo(
+          'Akun berhasil dibuat. Link verifikasi telah dikirim ke email Anda. Silakan cek kotak masuk/spam.'
+        );
+      }
+    } catch (err) {
+      setError(getFriendlyAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setError('');
+    setInfo('');
+    const trimmedEmail = identifier.trim().toLowerCase();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setError('Masukkan alamat email terdaftar terlebih dahulu untuk mengirim link reset password.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await sendPasswordResetEmail(auth, trimmedEmail);
+      setInfo(`Link reset password telah dikirim ke ${trimmedEmail}. Periksa kotak masuk atau folder spam.`);
+    } catch (err) {
+      setError(getFriendlyAuthError(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleGoogleSignIn = async () => {
     setError('');
-    setSubmitting(true);
+    setInfo('');
+    setGoogleSubmitting(true);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       setError(getFriendlyAuthError(err));
     } finally {
-      setSubmitting(false);
+      setGoogleSubmitting(false);
     }
   };
 
@@ -188,34 +306,199 @@ export function LoginScreen({
           </button>
         </div>
 
-        <div className="flex-1 flex items-center justify-center py-10">
-          <div className="w-full max-w-sm space-y-6">
+        <div className="flex-1 flex items-center justify-center py-8">
+          <div className="w-full max-w-sm space-y-5">
             <div>
               <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
                 Masuk ke Kasir
               </h2>
               <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5">
-                Gunakan akun Google Anda untuk mengakses data toko secara real-time di semua perangkat.
+                Masuk dengan username/email & password atau akun Google Anda untuk mengakses data toko secara real-time.
               </p>
             </div>
 
-            {displayError && (
-              <div className="text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 rounded-xl px-3.5 py-2.5 leading-relaxed">
-                {displayError}
-              </div>
-            )}
+            {/* Mode Switcher */}
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800/80">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError('');
+                  setInfo('');
+                }}
+                className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  mode === 'login'
+                    ? isMaroon
+                      ? 'bg-maroon-800 text-gold-200 shadow-sm'
+                      : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                Masuk
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('register');
+                  setError('');
+                  setInfo('');
+                }}
+                className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  mode === 'register'
+                    ? isMaroon
+                      ? 'bg-maroon-800 text-gold-200 shadow-sm'
+                      : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                Daftar Akun
+              </button>
+            </div>
 
+            {/* Username / Email & Password Form */}
+            <form onSubmit={(e) => void handleEmailSubmit(e)} className="space-y-3.5">
+              {mode === 'register' && (
+                <div>
+                  <label
+                    htmlFor="login-fullname"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                  >
+                    Nama Lengkap
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="login-fullname"
+                      type="text"
+                      autoComplete="name"
+                      maxLength={120}
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="Contoh: Budi Santoso"
+                      className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-maroon-700/30 dark:focus:ring-gold-500/30 focus:border-maroon-700 dark:focus:border-gold-500 transition-colors"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="login-identifier"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                >
+                  Username / Email
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="login-identifier"
+                    type="text"
+                    autoComplete="username"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder="Contoh: kasir@toko.com"
+                    className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-maroon-700/30 dark:focus:ring-gold-500/30 focus:border-maroon-700 dark:focus:border-gold-500 transition-colors"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="login-password"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    Password
+                  </label>
+                  {mode === 'login' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleForgotPassword()}
+                      className={`text-[11px] font-medium hover:underline underline-offset-2 disabled:opacity-50 ${
+                        isMaroon
+                          ? 'text-maroon-800 dark:text-gold-400'
+                          : 'text-blue-600 dark:text-blue-400'
+                      }`}
+                    >
+                      Lupa password?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={mode === 'login' ? 'Masukkan password' : 'Minimal 6 karakter'}
+                    className="w-full pl-9 pr-10 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-maroon-700/30 dark:focus:ring-gold-500/30 focus:border-maroon-700 dark:focus:border-gold-500 transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {displayError && (
+                <div className="text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 rounded-xl px-3.5 py-2.5 leading-relaxed">
+                  {displayError}
+                </div>
+              )}
+
+              {info && (
+                <div className="text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 rounded-xl px-3.5 py-2.5 leading-relaxed">
+                  {info}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={busy}
+                className={`w-full py-2.5 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 ${
+                  isMaroon
+                    ? 'bg-maroon-800 hover:bg-maroon-700 text-gold-200 border border-gold-500/30'
+                    : 'bg-blue-600 hover:bg-blue-700 text-white'
+                }`}
+              >
+                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {submitting
+                  ? mode === 'login'
+                    ? 'Memeriksa...'
+                    : 'Mendaftarkan...'
+                  : mode === 'login'
+                  ? 'Masuk'
+                  : 'Daftar Akun'}
+              </button>
+            </form>
+
+            {/* Divider */}
+            <div className="relative py-1">
+              <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                <div className="w-full border-t border-slate-200 dark:border-slate-800" />
+              </div>
+              <div className="relative flex justify-center">
+                <span className="px-3 bg-slate-50 dark:bg-slate-950 text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                  atau
+                </span>
+              </div>
+            </div>
+
+            {/* Google Sign-In Button */}
             <button
               type="button"
               onClick={() => void handleGoogleSignIn()}
-              disabled={submitting}
-              className={`w-full py-3 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-3 border transition-colors disabled:opacity-60 ${
-                isMaroon
-                  ? 'bg-maroon-800 hover:bg-maroon-700 text-gold-200 border-gold-500/40'
-                  : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-900 dark:text-slate-100 border-slate-300 dark:border-slate-700'
-              }`}
+              disabled={busy}
+              className="w-full py-2.5 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-3 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 transition-colors disabled:opacity-60"
             >
-              {submitting ? (
+              {googleSubmitting ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -237,10 +520,10 @@ export function LoginScreen({
                   />
                 </svg>
               )}
-              {submitting ? 'Menghubungkan ke Google...' : 'Masuk dengan Google'}
+              {googleSubmitting ? 'Menghubungkan ke Google...' : 'Masuk dengan Google'}
             </button>
 
-            <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-3 text-xs text-slate-500 dark:text-slate-400">
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-500 dark:text-slate-400">
               <div className="flex items-start gap-2.5">
                 <Cloud className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
                 <p>

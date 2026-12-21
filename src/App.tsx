@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signOut, type User as FirebaseUser } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  sendEmailVerification,
+  signOut,
+  type User as FirebaseUser,
+} from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -22,10 +27,12 @@ import {
   History,
   Loader2,
   LogOut,
+  MailCheck,
   Menu,
   Moon,
   Package,
   Palette,
+  RefreshCw,
   Settings,
   ShoppingCart,
   Store,
@@ -266,6 +273,8 @@ export default function App() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
 
   // Store & Firestore live data
   const [settings, setSettings] = useState<StoreSettings>(() => {
@@ -353,6 +362,7 @@ export default function App() {
         setStockMovements([]);
         setStaffProfiles([]);
         setProfileLoading(false);
+        setNeedsVerification(false);
       } else {
         setAuthError('');
       }
@@ -371,10 +381,11 @@ export default function App() {
       firebaseUser.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
 
     if (!firebaseUser.emailVerified) {
-      setAuthError('Email Google Anda belum terverifikasi. Gunakan akun Google yang sudah terverifikasi.');
-      void signOut(auth);
+      setNeedsVerification(true);
+      setProfileLoading(false);
       return;
     }
+    setNeedsVerification(false);
 
     let active = true;
     let unsubscribeSnapshot: (() => void) | null = null;
@@ -442,7 +453,7 @@ export default function App() {
       active = false;
       if (unsubscribeSnapshot) unsubscribeSnapshot();
     };
-  }, [authReady, firebaseUser, reportError]);
+  }, [authReady, firebaseUser, needsVerification, reportError]);
 
   const isBootstrappedAdmin =
     Boolean(firebaseUser?.emailVerified) &&
@@ -1548,6 +1559,95 @@ export default function App() {
         <Loader2 className="w-5 h-5 animate-spin text-maroon-700 dark:text-gold-400" />
         <span>Menghubungkan ke database cloud...</span>
       </div>
+    );
+  }
+
+  if (firebaseUser && needsVerification) {
+    const handleResendVerification = async () => {
+      setVerifyBusy(true);
+      try {
+        await sendEmailVerification(firebaseUser);
+        notify('Email verifikasi berhasil dikirim ulang. Cek kotak masuk atau folder spam.', 'success');
+      } catch {
+        notify('Gagal mengirim ulang email verifikasi. Tunggu sebentar lalu coba lagi.', 'error');
+      } finally {
+        setVerifyBusy(false);
+      }
+    };
+
+    const handleCheckVerified = async () => {
+      setVerifyBusy(true);
+      try {
+        await firebaseUser.reload();
+        if (auth.currentUser?.emailVerified) {
+          await auth.currentUser.getIdToken(true);
+          setNeedsVerification(false);
+          setFirebaseUser(auth.currentUser);
+          notify('Email berhasil diverifikasi! Membuka aplikasi...', 'success');
+        } else {
+          notify('Email belum terverifikasi. Klik link di email Anda terlebih dahulu.', 'warning');
+        }
+      } catch {
+        notify('Gagal memeriksa status verifikasi. Coba muat ulang halaman.', 'error');
+      } finally {
+        setVerifyBusy(false);
+      }
+    };
+
+    return (
+      <>
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-gold-400 flex items-center justify-center mx-auto">
+              <MailCheck className="w-6 h-6" />
+            </div>
+            <div className="space-y-1.5">
+              <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                Verifikasi Email Diperlukan
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Kami telah mengirim link verifikasi ke{' '}
+                <strong className="text-slate-700 dark:text-slate-200">
+                  {firebaseUser.email}
+                </strong>
+                . Buka link tersebut untuk mengaktifkan akses cloud kasir.
+              </p>
+            </div>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                disabled={verifyBusy}
+                onClick={() => void handleCheckVerified()}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-maroon-800 hover:bg-maroon-700 text-gold-200 text-sm font-semibold transition-colors disabled:opacity-60"
+              >
+                {verifyBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-4 h-4" />
+                )}
+                Saya Sudah Verifikasi
+              </button>
+              <button
+                type="button"
+                disabled={verifyBusy}
+                onClick={() => void handleResendVerification()}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors disabled:opacity-60"
+              >
+                Kirim Ulang Email Verifikasi
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-medium transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Keluar / Ganti Akun
+              </button>
+            </div>
+          </div>
+        </div>
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </>
     );
   }
 
