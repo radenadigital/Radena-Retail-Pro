@@ -95,9 +95,19 @@ export function loadInitialMovements(): StockMovement[] {
 export function loadInitialSettings(): StoreSettings {
   const existing = readJSON<Partial<StoreSettings> | null>(STORAGE_KEYS.SETTINGS, null);
   if (!existing) return DEFAULT_SETTINGS;
+  const migratedAddress =
+    existing.storeAddress === 'Jl. Merdeka No. 48, Bandung'
+      ? DEFAULT_SETTINGS.storeAddress
+      : existing.storeAddress;
+  const migratedPhone =
+    existing.storePhone === '0812-3456-7890'
+      ? DEFAULT_SETTINGS.storePhone
+      : existing.storePhone;
   return {
     ...DEFAULT_SETTINGS,
     ...existing,
+    storeAddress: migratedAddress ?? DEFAULT_SETTINGS.storeAddress,
+    storePhone: migratedPhone ?? DEFAULT_SETTINGS.storePhone,
     categories:
       Array.isArray(existing.categories) && existing.categories.length > 0
         ? existing.categories

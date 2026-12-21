@@ -5,8 +5,8 @@ export const DEFAULT_CATEGORIES = ['Minuman', 'Makanan', 'Snack', 'Sembako', 'La
 
 export const DEFAULT_SETTINGS: StoreSettings = {
   storeName: 'Radena Retail Pro',
-  storeAddress: 'Jl. Merdeka No. 48, Bandung',
-  storePhone: '0812-3456-7890',
+  storeAddress: 'Jl. Mayjen HR. Edi Sukma KM. 17 Bogor - Jawa Barat',
+  storePhone: '0858-1139-1953',
   receiptFooter: 'Terima kasih telah berbelanja! Barang yang sudah dibeli tidak dapat ditukar.',
   taxEnabledDefault: false,
   taxRate: 11,
